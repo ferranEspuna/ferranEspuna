@@ -17,20 +17,46 @@ export function sampleTrack(samples, time) {
 }
 
 export function addSample(track, time, value) {
-    const sample = { time, value: [...value] };
-    if (track.samples.at(-1)?.time === time) track.samples[track.samples.length - 1] = sample;
+    const last = track.samples.at(-1);
+    const clamped = last ? Math.max(last.time, time) : time;
+    const sample = { time: clamped, value: [...value] };
+    if (last && last.time === clamped) track.samples[track.samples.length - 1] = sample;
     else track.samples.push(sample);
 }
 
-export function createTake(values, duration, effects) {
-    return { duration, tracks: Object.fromEntries(TRACKS.map(key => [key,
-        { samples: [{ time: 0, value: [...values[key]] }], effects: { ...effects } }])) };
+export function createTake(values, duration, effects = {}) {
+    return {
+        duration,
+        loop: Boolean(effects.loop),
+        tracks: Object.fromEntries(TRACKS.map(key => [key,
+            { samples: [{ time: 0, value: [...values[key]] }], effects: { smooth: effects.smooth || 0 } }])),
+    };
 }
 
-const ease = x => x * x * x * (x * (x * 6 - 15) + 10);
+export function playbackDuration(take) {
+    return take.loop ? take.duration * 2 : take.duration;
+}
+
+// C2-smooth ramp on the outer ends (width e) with constant speed through the
+// middle. Composed with a symmetric triangle wave, it gives zero velocity and
+// acceleration at the loop seam and turnaround while retracing the exact path.
+function easeEnds(s, e = 0.12) {
+    if (s <= 0) return 0;
+    if (s >= 1) return 1;
+    if (s < e) {
+        const x = s / e;
+        return e * x * x * x * (1 - 0.5 * x) / (1 - e);
+    }
+    if (s > 1 - e) {
+        const x = (1 - s) / e;
+        return 1 - e * x * x * x * (1 - 0.5 * x) / (1 - e);
+    }
+    return (s - 0.5 * e) / (1 - e);
+}
 
 export function compileTake(take) {
     const tracks = {};
+    const total = playbackDuration(take);
     for (const key of TRACKS) {
         const { samples, effects } = take.tracks[key];
         // Resample in time before filtering: dense pointer events must not receive
@@ -39,7 +65,7 @@ export function compileTake(take) {
         const count = Math.max(1, Math.ceil(take.duration * 120));
         const step = take.duration / count;
         const raw = Array.from({ length: count + 1 }, (_, i) => sampleTrack(samples, i * step));
-        const radius = Math.ceil((effects.smooth || 0) / step);
+        const radius = Math.ceil((effects?.smooth || 0) / step);
         const filtered = raw.map((value, i) => {
             if (!radius) return { time: i * step, value };
             const sum = value.map(() => 0);
@@ -52,16 +78,16 @@ export function compileTake(take) {
             }
             return { time: i * step, value: sum.map(component => component / weightSum) };
         });
-        tracks[key] = time => {
-            const progress = Math.max(0, Math.min(1, time / take.duration));
-            if (!effects.loop) return sampleTrack(filtered, progress * take.duration);
-            // Play the take in the first 80%, then return during the last 20%.
-            // Quintic easing gives zero velocity and acceleration on both sides
-            // of the seam, including pan, log zoom, roots, iterations and colors.
-            if (progress < .8) return sampleTrack(filtered, ease(progress / .8) * take.duration);
-            const mix = ease((progress - .8) / .2);
-            return filtered.at(-1).value.map((value, i) => value + (filtered[0].value[i] - value) * mix);
-        };
+        tracks[key] = filtered;
     }
-    return time => Object.fromEntries(TRACKS.map(key => [key, tracks[key](time)]));
+    return time => {
+        const clamped = Math.max(0, Math.min(total, time));
+        let sampleTime = clamped;
+        if (take.loop) {
+            const p = total > 0 ? clamped / total : 0;
+            const s = p <= 0.5 ? p * 2 : (1 - p) * 2;
+            sampleTime = easeEnds(s) * take.duration;
+        }
+        return Object.fromEntries(TRACKS.map(key => [key, sampleTrack(tracks[key], sampleTime)]));
+    };
 }

@@ -28,12 +28,23 @@ body.popup-mode { overflow: hidden; }
 .popup-mode .shader-container { display: block; }
 .popup-mode-main #window-param, .popup-mode-param #window-main { display: none; }
 .popup-mode .canvas-wrapper canvas { height: 100dvh; width: 100vw; aspect-ratio: auto; border-radius: 0; }
-.export-section { border: 1px solid var(--border); border-radius: .35rem; padding: 1rem; margin-block: 1.5rem; }
-.export-section summary { font-weight: 650; min-height: 44px; }
+.export-section { border: 1px solid var(--border); border-radius: .35rem; padding: .5rem 1rem; margin-block: 0 1rem; }
+.export-section[open] { padding-bottom: .75rem; }
+.export-section summary { font-weight: 650; padding-block: .5rem; }
 .export-section select { max-width: 100%; }
-.export-section > p { max-width: 60rem; }
+.export-section p { max-width: 60rem; margin-block: .4rem 0; }
+.export-section p:empty { display: none; }
+.export-section .controls { margin-block: .45rem; }
 .export-section .controls label { flex-wrap: wrap; }
-.popup-mode .export-section { display: none; }
+.export-sub { border-top: 1px solid var(--border); margin-top: .5rem; padding-top: .35rem; }
+.export-sub summary { font-weight: 500; font-size: .95rem; }
+.export-live-bar { position: fixed; left: .75rem; right: .75rem; bottom: .75rem; max-width: 36rem; margin-inline: auto; z-index: 1010; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .6rem .9rem; background: var(--surface); color: var(--text); border: 1px solid var(--link); border-radius: .45rem; box-shadow: 0 .4rem 1.5rem rgba(0, 0, 0, .35); }
+@media (min-width: 60rem) { .export-live-bar { left: auto; right: 1rem; bottom: 1rem; margin-inline: 0; } }
+.export-live-bar #exportLiveText { flex: 1 1 14rem; font-size: .95rem; }
+.export-live-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.export-live-dot { width: .65rem; height: .65rem; border-radius: 50%; background: #e04646; flex: 0 0 auto; animation: export-pulse 1.2s ease-in-out infinite; }
+@keyframes export-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.popup-mode .export-section, .popup-mode .export-live-bar { display: none; }
 
 .canvas-wrapper:fullscreen .fullscreen-btn, .canvas-wrapper.fallback-fullscreen .fullscreen-btn { display: none; }
 .interaction-mode { flex-basis: 100%; }

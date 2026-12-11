@@ -68,7 +68,7 @@ export async function startExplorer(config) {
             parameters: [...state.point, state.iterations, ...state.colors.flatMap(hexToRgb)],
         };
     }
-    function writeMotion(values) {
+    function writeMotion(values, sync = false) {
         state.main.pan = values.pan.slice(0, 2);
         state.param.pan = values.pan.slice(2, 4);
         state.main.zoom = Math.exp(values.zoom[0]);
@@ -79,6 +79,7 @@ export async function startExplorer(config) {
             .map(value => Math.round(Math.max(0, Math.min(1, value)) * 255).toString(16).padStart(2, '0')).join(''));
         refreshControls();
         render();
+        if (sync) channel?.postMessage({ type: 'state', state });
     }
     function motionUniforms(panel, motion) {
         const point = motion.parameters.slice(0, 2);

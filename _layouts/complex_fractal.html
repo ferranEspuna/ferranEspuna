@@ -8,6 +8,7 @@ layout: default
 <div class="section-flow fractal-sections" data-columns="{{ page.columns | default: false }}">
 <p id="fractalStatus" class="section-wide" role="status">Loading the explorer…</p>
 <noscript class="section-wide"><p>Enable JavaScript to use the explorer. The guide below is available without it.</p></noscript>
+{% include fractal-export.html %}
 <fieldset id="explorerControls" disabled>
   <legend class="sr-only">Fractal controls</legend>
   <div class="controls section-wide">
@@ -49,5 +50,4 @@ layout: default
 </fieldset>
 <div class="prose fractal-guide" data-sections>{{ content }}</div>
 </div>
-{% include fractal-export.html %}
 <script type="module" src="{{ 'script.js' }}"></script>

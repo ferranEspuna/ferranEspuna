@@ -1,6 +1,7 @@
 """Export integration checks against the running Jekyll site."""
 import os
 import struct
+import tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -16,7 +17,7 @@ with sync_playwright() as p:
     def open_explorer(slug):
         page.goto(BASE + '/complex_fractals/' + slug + '/')
         page.wait_for_function("!document.getElementById('exportSection').hidden")
-        page.locator('#exportSection summary').click()
+        page.locator('#exportSection > summary').click()
 
     def png():
         with page.expect_download(timeout=60000) as result:
@@ -55,18 +56,24 @@ with sync_playwright() as p:
         assert png() == before, 'Moving only a parameter marker must not change the exported parameter plane'
 
     open_explorer('newton_fractal')
-    page.locator('#exportSize').select_option('3840')
-    page.locator('#exportShape').select_option('landscape')
-    assert struct.unpack('>II', png()[16:24]) == (3840, 2160)
+    # Social media presets produce exact native resolutions.
+    for preset, expected in [('reel', (1080, 1920)), ('feed', (1080, 1350)), ('square', (1080, 1080)), ('4k', (3840, 2160))]:
+        page.locator('#exportPreset').select_option(preset)
+        assert struct.unpack('>II', png()[16:24]) == expected, preset
+
+    # 8K is PNG-only and rejected cleanly for video.
+    page.locator('#exportPreset').select_option('custom')
     page.locator('#exportSize').select_option('7680')
-    page.locator('#exportVideo').click()
-    assert '1920 or 3840' in page.locator('#exportStatus').inner_text()
+    page.locator('#exportMotion').select_option('zoom')
+    page.locator('#exportRender').click()
+    assert '3840' in page.locator('#exportStatus').inner_text()
     assert page.locator('#exportImage').is_enabled()
-    page.locator('#exportSize').select_option('1920')
+
+    page.locator('#exportPreset').select_option('landscape')
     page.locator('#exportDuration').select_option('5')
     original = page.locator('#canvas-main').evaluate('(c) => c.toDataURL()')
     with page.expect_download(timeout=60000) as result:
-        page.locator('#exportVideo').click()
+        page.locator('#exportRender').click()
     assert Path(result.value.path()).stat().st_size > 1000
     info = page.evaluate('''async () => {
         const video = document.createElement('video'); video.muted = true;
@@ -83,23 +90,30 @@ with sync_playwright() as p:
     }''')
     assert info == {'width': 1920, 'height': 1080, 'changes': True}, info
     assert page.locator('#canvas-main').evaluate('(c) => c.toDataURL()') == original
+
     saved_link = page.locator('#exportDownload').get_attribute('href')
-    page.locator('#exportVideo').click()
+    page.locator('#exportRender').click()
     page.locator('#exportCancel').wait_for(state='visible')
     page.wait_for_timeout(300)
     page.locator('#exportCancel').click()
     page.wait_for_function("document.getElementById('exportStatus').textContent.startsWith('Canceled.')")
     assert page.locator('#exportDownload').get_attribute('href') == saved_link
     assert page.locator('#exportImage').is_enabled()
-    # Check that a stopped 4K live recording produces a playable high-resolution file.
-    page.locator('#exportSize').select_option('3840')
+
+    # Stopped 4K live recording saves motion first, then renders a playable 4K file.
+    page.locator('#exportPreset').select_option('4k')
     page.locator('#exportMotion').select_option('live')
     page.locator('#exportVideo').click()
+    page.locator('#exportStartNow').wait_for(state='visible')
+    page.locator('#exportStartNow').click()
     page.locator('#exportStop').wait_for(state='visible')
     page.wait_for_timeout(1500)
+    page.locator('#exportStop').click()
+    page.wait_for_function("!document.getElementById('exportSettings').disabled")
+    assert page.locator('#exportRender').is_enabled()
     with page.expect_download(timeout=60000) as result:
-        page.locator('#exportStop').click()
-    result.value.save_as('/tmp/fractal-4k.webm')
+        page.locator('#exportRender').click()
+    result.value.save_as(Path(tempfile.gettempdir()) / 'fractal-4k.webm')
     assert Path(result.value.path()).stat().st_size > 1000
     dimensions = page.evaluate('''async () => {
         const v = document.createElement('video'); v.src = document.getElementById('exportDownload').href;
@@ -107,16 +121,17 @@ with sync_playwright() as p:
         return [v.videoWidth, v.videoHeight];
     }''')
     assert dimensions == [3840, 2160], dimensions
+
     # No WebCodecs support must leave images and motion capture usable.
     unsupported = browser.new_page()
     unsupported.add_init_script('window.VideoEncoder = undefined;')
     unsupported.goto(BASE + '/complex_fractals/z2_plus_c/')
     unsupported.wait_for_function("!document.getElementById('exportSection').hidden")
-    unsupported.locator('#exportSection summary').click()
+    unsupported.locator('#exportSection > summary').click()
     assert unsupported.locator('#exportRender').is_disabled()
     assert unsupported.locator('#exportVideo').is_enabled()
     assert 'WebCodecs' in unsupported.locator('#videoSupport').inner_text()
     assert unsupported.locator('#exportImage').is_enabled()
     assert not errors, errors
     browser.close()
-    print('PASS: all six clean shaders, PNG dimensions, 4K video, animated playback, cancellation, stop, and missing WebCodecs support')
+    print('PASS: all six clean shaders, social presets, PNG dimensions, 4K video, animated playback, cancellation, stop, and missing WebCodecs support')
